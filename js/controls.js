@@ -6,7 +6,7 @@ const CSS = `
 #ui button.on{background:#ff9d2eee;border-color:#fff;color:#000}
 #tl{position:absolute;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 34px);display:flex;gap:8px}
 #tl button{height:38px;padding:0 12px}
-#toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#c00d;padding:8px 16px;border-radius:10px;font-weight:700;opacity:0;transition:opacity .25s;white-space:nowrap}
+#toast{position:absolute;top:120px;left:50%;transform:translateX(-50%);background:#c00d;padding:8px 16px;border-radius:10px;font-weight:700;opacity:0;transition:opacity .25s;white-space:nowrap}
 #toast.show{opacity:1}
 #lever{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:70px;height:min(54vh,230px);background:#000a;border:2px solid #fff5;border-radius:16px}
 #lever .n{position:absolute;left:0;width:100%;text-align:center;font:700 15px system-ui;transform:translateY(-50%);opacity:.75}
@@ -21,8 +21,8 @@ const CSS = `
 #pClutch{height:96px}#pBrake{height:112px}#pGas{height:140px;width:96px!important;background:#1a6b2ecc!important}
 #pBrake{background:#8a1c1ccc!important}
 #pClutch.on,#pBrake.on,#pGas.on{filter:brightness(1.6)}
-#hud{position:absolute;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);text-align:center;text-shadow:0 2px 6px #000}
-#spd{font:800 44px ui-monospace,monospace;line-height:1}
+#hud{position:absolute;left:50%;top:max(8px,env(safe-area-inset-top));transform:translateX(-50%);text-align:center;text-shadow:0 2px 6px #000}
+#spd{font:800 36px ui-monospace,monospace;line-height:1}
 #hud small{font-size:12px;opacity:.8}
 #rpmBar{width:min(34vw,200px);height:8px;background:#fff3;border-radius:4px;overflow:hidden;margin:4px auto}
 #rpmBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4ade80,#facc15 65%,#ef4444)}

@@ -58,9 +58,6 @@ export async function createWorld(canvas, onProgress = () => {}) {
     normalScale: new THREE.Vector2(1.8, 1.8),
     roughnessMap: tex('rough.jpg'),
     aoMap: tex('ao.jpg'),
-    displacementMap: tex('disp.jpg'),
-    displacementScale: 0.3,
-    displacementBias: -0.15,
     envMapIntensity: 0.45,
   });
 
