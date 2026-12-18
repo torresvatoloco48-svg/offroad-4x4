@@ -1,0 +1,37 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install
+      - name: Preparar www
+        run: |
+          mkdir -p www/lib/three/examples
+          cp index.html style.css www/
+          cp -r js assets www/
+          cp -r node_modules/three/build www/lib/three/build
+          cp -r node_modules/three/examples/jsm www/lib/three/examples/jsm
+          sed -i 's#https://cdn.jsdelivr.net/npm/three@0.160.0/#./lib/three/#g' www/index.html
+      - name: Crear proyecto Android
+        run: |
+          npx cap add android
+          npx cap sync android
+          sed -i 's/<activity/<activity android:screenOrientation="landscape"/' android/app/src/main/AndroidManifest.xml
+      - name: Compilar APK
+        run: cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offroad-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
