@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Off-Road Truck Simulator</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="menu">
+    <div id="stage">
+      <img src="assets/menu.webp" alt="">
+      <button id="play" aria-label="Play"></button>
+    </div>
+    <div id="hint">Gira el teléfono en horizontal</div>
+  </div>
+
+  <div id="loading" class="hidden">
+    <div>Cargando… <span id="pct">0</span>%</div>
+    <div id="bar"><i></i></div>
+  </div>
+
+  <div id="fps" class="hidden">-- FPS</div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
