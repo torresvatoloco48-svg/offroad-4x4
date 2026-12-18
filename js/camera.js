@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { terrainHeight } from './terrain.js';
 
 /* Cámara orbital: desliza el dedo (o mouse) para mirar alrededor del camión. */
 export class CameraRig {
@@ -31,6 +32,9 @@ export class CameraRig {
       this.target.y + Math.sin(this.pitch) * this.dist,
       this.target.z + Math.cos(this.yaw) * cp * this.dist
     );
+    // la cámara nunca se mete debajo del suelo
+    const minY = terrainHeight(this.camera.position.x, this.camera.position.z) + 0.7;
+    if (this.camera.position.y < minY) this.camera.position.y = minY;
     this.camera.lookAt(this.target);
   }
 }
