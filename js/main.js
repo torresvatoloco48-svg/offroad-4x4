@@ -2,6 +2,8 @@ import { createWorld } from './world.js';
 import { loadTruck } from './truck.js';
 import { CameraRig } from './camera.js';
 import { FpsCounter } from './hud.js';
+import { Vehicle } from './vehicle.js';
+import { Controls } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,6 +38,10 @@ async function startGame() {
   const truck = await loadTruck(world.scene, (p) => onProgress(0.4 + p * 0.6));
   const rig = new CameraRig(world.camera, world.canvas);
   const fps = new FpsCounter($('fps'));
+  const vehicle = new Vehicle();
+  const controls = new Controls(vehicle);
+  vehicle.toggleEngine();          // el motor arranca encendido
+  truck.sync(vehicle);
 
   $('menu').classList.add('hidden');
   $('loading').classList.add('hidden');
@@ -46,8 +52,11 @@ async function startGame() {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
 
-    // (Paso 2: aquí entra la física de las 4 llantas)
-    rig.update(dt, truck.root.position);
+    controls.update(dt);
+    vehicle.update(dt, controls.state);
+    truck.sync(vehicle);
+    controls.updateHud();
+    rig.update(dt, vehicle.pos, vehicle.heading());
     world.update(truck.root.position);
     world.render();
     fps.tick(now);
