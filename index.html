@@ -14,7 +14,11 @@
 </head>
 <body>
   <canvas id="game"></canvas>
-
+<script>
+window.addEventListener('error',function(e){show(e.message)});
+window.addEventListener('unhandledrejection',function(e){show(String(e.reason))});
+function show(m){var d=document.getElementById('err');if(!d){d=document.createElement('div');d.id='err';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#900;color:#fff;font:12px monospace;padding:8px;max-height:40%;overflow:auto';document.body.appendChild(d)}d.textContent+=m+'\n'}
+</script>
   <div id="menu">
     <div id="stage">
       <img src="assets/menu.webp" alt="">
