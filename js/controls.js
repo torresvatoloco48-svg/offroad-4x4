@@ -32,6 +32,8 @@ const CSS = `
 const NOTCH_MAN = [['5', 5], ['4', 4], ['3', 3], ['2', 2], ['1', 1], ['N', 0], ['R', -1]];
 const NOTCH_AUTO = [['D', 'D'], ['N', 0], ['R', -1]];
 
+import { Q, nextQuality } from './quality.js';
+
 export class Controls {
   constructor(vehicle) {
     this.v = vehicle;
@@ -43,7 +45,7 @@ export class Controls {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const ui = document.createElement('div'); ui.id = 'ui';
     ui.innerHTML = `
-      <div id="tl"><button id="bMode">AUTO</button><button id="bEng">MOTOR OFF</button><button id="bReset">↺</button></div>
+      <div id="tl"><button id="bMode">AUTO</button><button id="bEng">MOTOR OFF</button><button id="bReset">↺</button><button id="bGfx">GFX</button></div>
       <div id="toast"></div>
       <div id="lever"><div id="knob"></div></div>
       <div id="steer"><button id="bL">◀</button><button id="bR">▶</button></div>
@@ -69,6 +71,8 @@ export class Controls {
       this.buildLever();
     });
     this.$('bEng').addEventListener('click', () => this.v.toggleEngine());
+    this.$('bGfx').textContent = 'GFX ' + Q.name;
+    this.$('bGfx').addEventListener('click', nextQuality);
     this.$('bReset').addEventListener('click', () => this.v.reset(this.v.pos.x, this.v.pos.z, this.v.heading()));
 
     this.buildLever();

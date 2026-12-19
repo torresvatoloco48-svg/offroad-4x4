@@ -26,12 +26,12 @@ vTerr = hmv; vWp = wp; vWn = objectNormal;`;
 export const FRAG_HEAD = `
 uniform sampler2D tG; uniform sampler2D tF; uniform sampler2D tR; uniform sampler2D tK; uniform sampler2D tS;
 uniform sampler2D nG; uniform sampler2D nF; uniform sampler2D nR;
-uniform float uFar; uniform vec2 uC;
+uniform float uFar; uniform float uHole; uniform vec2 uC;
 varying vec4 vTerr;
 varying vec2 vWp;
 varying vec3 vWn;`;
 export const FRAG_MAP = `
-if (uFar > 0.5 && max(abs(vWp.x - uC.x), abs(vWp.y - uC.y)) < 158.0) discard;
+if (uFar > 0.5 && max(abs(vWp.x - uC.x), abs(vWp.y - uC.y)) < uHole) discard;
 vec2 w = vWp;
 vec3 gr = mix(texture2D(tG, w / 3.0).rgb, texture2D(tG, w * 0.071 + vec2(0.37, 0.11)).rgb, 0.4);
 vec3 fo = mix(texture2D(tF, w / 3.0).rgb, texture2D(tF, w * 0.067 + vec2(0.2, 0.6)).rgb, 0.4);
