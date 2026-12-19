@@ -1,131 +1,90 @@
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { heightData, HM_N, HM_TS } from './terrain.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+import { getHeightData, HM_N } from './terrain.js';
+import * as SH from './terrain_shader.js';
 
-const TILE = 4;            // metros por repetición de textura (múltiplo de 0.8 = separación de vértices)
-const VIEW = 150;          // distancia de visión en metros
-const SIZE = 336;          // 420 segmentos * 0.8 m
-const SEGS = 420;
+const NEAR_SIZE = 336, NEAR_SEGS = 420;      // 0.8 m entre vértices cerca del camión
+const FAR_SIZE = 3200, FAR_SEGS = 400;       // 8 m entre vértices para las montañas lejanas
+const FOG = 0.0028;                          // niebla: sube el número para ver menos lejos
 
 export async function createWorld(canvas, onProgress = () => {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.95;
+  renderer.toneMappingExposure = 0.85;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.debug.onShaderError = (gl, prog, vs, fs) => {      // si un shader falla, se muestra en pantalla
+    const msg = (gl.getShaderInfoLog(vs) || '') + (gl.getShaderInfoLog(fs) || '') + (gl.getProgramInfoLog(prog) || '');
+    if (window.show) window.show('SHADER: ' + msg.slice(0, 700));
+  };
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, VIEW + 20);
+  const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.3, 5000);
 
   /* ---- Cielo ---- */
-  const hdr = await new RGBELoader().loadAsync('assets/sky.hdr', (e) => e.total && onProgress(0.3 * e.loaded / e.total));
-  hdr.mapping = THREE.EquirectangularReflectionMapping;
-  scene.background = hdr;
-  scene.environment = hdr;
-  scene.fog = new THREE.Fog(0xc4b8a8, VIEW * 0.4, VIEW);
+  const sky = await new EXRLoader().loadAsync('assets/sky/sky.exr', (e) => e.total && onProgress(0.5 * e.loaded / e.total));
+  sky.mapping = THREE.EquirectangularReflectionMapping;
+  scene.background = sky; scene.environment = sky;
+  scene.fog = new THREE.FogExp2(0x9db0c3, FOG);
 
-  /* ---- Sol bajo: sombras largas = el relieve se nota ---- */
-  const SUN_OFFSET = new THREE.Vector3(-70, 42, 55);
-  const sun = new THREE.DirectionalLight(0xffe2bd, 3.4);
+  /* ---- Sol (el del cielo está bajo, a la derecha) ---- */
+  const SUN = new THREE.Vector3(112, 34, 14);
+  const sun = new THREE.DirectionalLight(0xffd8a8, 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 200 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.06;
+  Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 320 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
 
-  /* ---- Terreno ---- */
-  const tl = new THREE.TextureLoader();
-  const aniso = renderer.capabilities.getMaxAnisotropy();
-  const tex = (name, srgb = false) => {
-    const t = tl.load('assets/ground/' + name);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso;
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+  /* ---- Texturas del terreno ---- */
+  const tl = new THREE.TextureLoader(); const aniso = renderer.capabilities.getMaxAnisotropy();
+  const tex = (f, srgb) => { const t = tl.load('assets/terrain/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const T = {
+    tG: tex('grass_c.jpg', true), tF: tex('forest_c.jpg', true), tR: tex('road_c.jpg', true), tK: tex('rock_c.jpg', true), tS: tex('snow_c.jpg', true),
+    nG: tex('grass_n.jpg'), nF: tex('forest_n.jpg'), nR: tex('road_n.jpg'),
   };
 
-  const hm = new THREE.DataTexture(heightData, HM_N, HM_N, THREE.RGBAFormat, THREE.FloatType);
-  hm.minFilter = hm.magFilter = THREE.NearestFilter;
-  hm.generateMipmaps = false;
-  hm.needsUpdate = true;
+  const hm = new THREE.DataTexture(getHeightData(), HM_N, HM_N, THREE.RGBAFormat, THREE.FloatType);
+  hm.minFilter = hm.magFilter = THREE.NearestFilter; hm.generateMipmaps = false; hm.needsUpdate = true;
 
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex('color.jpg', true),
-    normalMap: tex('normal.jpg'),
-    normalScale: new THREE.Vector2(1.8, 1.8),
-    roughnessMap: tex('rough.jpg'),
-    aoMap: tex('ao.jpg'),
-    envMapIntensity: 0.7,
-  });
+  function makeMat(far) {
+    const m = new THREE.MeshStandardMaterial({ normalMap: T.nG, color: 0xffffff, roughness: 0.9, metalness: 0, envMapIntensity: 0.7 });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uHM: { value: hm }, uDrop: { value: far ? 0.45 : 0 }, uFar: { value: far ? 1 : 0 }, uC: { value: far ? m.userData.c : new THREE.Vector2() } });
+      for (const k in T) sh.uniforms[k] = { value: T[k] };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\n' + SH.VERT_HEAD)
+        .replace('#include <beginnormal_vertex>', SH.VERT_NORMAL)
+        .replace('#include <begin_vertex>', SH.VERT_BEGIN);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + SH.FRAG_HEAD)
+        .replace('#include <map_fragment>', SH.FRAG_MAP)
+        .replace('#include <roughnessmap_fragment>', SH.FRAG_ROUGH)
+        .replace('#include <normal_fragment_maps>', SH.FRAG_NORMAL);
+    };
+    m.userData.c = new THREE.Vector2();
+    return m;
+  }
+  const mkGeo = (size, segs) => { const g = new THREE.PlaneGeometry(size, size, segs, segs); g.rotateX(-Math.PI / 2); return g; };
+  const near = new THREE.Mesh(mkGeo(NEAR_SIZE, NEAR_SEGS), makeMat(false));
+  near.receiveShadow = true; near.frustumCulled = false;
+  const farMat = makeMat(true);
+  const far = new THREE.Mesh(mkGeo(FAR_SIZE, FAR_SEGS), farMat);
+  far.frustumCulled = false;
+  scene.add(near, far);
 
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uHM = { value: hm };
-
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-        uniform sampler2D uHM;
-        varying vec2 vTerr;
-        varying vec2 vWp;
-        vec4 hmF(vec2 ij){ ij = mod(ij, ${HM_N}.0); return texture2D(uHM, (ij + 0.5) / ${HM_N}.0); }
-        vec4 hmAt(vec2 p){
-          vec2 t = p / ${HM_TS}.0 - 0.5; vec2 i = floor(t); vec2 f = t - i;
-          return mix(mix(hmF(i), hmF(i + vec2(1.,0.)), f.x), mix(hmF(i + vec2(0.,1.)), hmF(i + vec2(1.,1.)), f.x), f.y);
-        }`)
-      .replace('#include <beginnormal_vertex>', `
-        vec2 wp = (modelMatrix * vec4(position, 1.0)).xz;
-        float e = 0.8;
-        float gx = hmAt(wp + vec2(e, 0.)).r - hmAt(wp - vec2(e, 0.)).r;
-        float gz = hmAt(wp + vec2(0., e)).r - hmAt(wp - vec2(0., e)).r;
-        vec3 objectNormal = normalize(vec3(-gx / (2.*e), 1.0, -gz / (2.*e)));`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec4 hmv = hmAt(wp);
-        transformed.y += hmv.r;
-        vTerr = hmv.rg;
-        vWp = wp;`);
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec2 vTerr;
-        varying vec2 vWp;`)
-      .replace('#include <map_fragment>', `
-        // dos muestras a distinta escala (ambas ancladas al MUNDO) → no se nota la repetición
-        vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, vWp / ${TILE}.0 * 0.23 + vec2(0.37, 0.11)), 0.45);
-        diffuseColor *= sampledDiffuseColor;
-        // lodo: zonas húmedas (G bajo) → café oscuro y brillante
-        float mud = 1.0 - smoothstep(0.35, 0.50, vTerr.y);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.27, 0.22), mud);
-        diffuseColor.rgb *= mix(0.88, 1.12, smoothstep(0.5, 0.95, vTerr.y));
-        diffuseColor.rgb *= mix(0.85, 1.1, smoothstep(-2.0, 2.5, vTerr.x));`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.14, mud);`);
-  };
-
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position, uv = geo.attributes.uv;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / TILE, -pos.getZ(i) / TILE);
-  const ground = new THREE.Mesh(geo, mat);
-  ground.receiveShadow = true;
-  ground.frustumCulled = false;   // los vértices se desplazan en la GPU
-  scene.add(ground);
-
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
   onProgress(1);
 
   return {
     scene, camera, renderer, canvas,
-    update(center) {
-      ground.position.x = Math.round(center.x / TILE) * TILE;
-      ground.position.z = Math.round(center.z / TILE) * TILE;
-      sun.position.copy(center).add(SUN_OFFSET);
-      sun.target.position.copy(center);
+    update(c) {
+      near.position.set(Math.round(c.x / 4) * 4, 0, Math.round(c.z / 4) * 4);
+      far.position.set(Math.round(c.x / 8) * 8, 0, Math.round(c.z / 8) * 8);
+      farMat.userData.c.set(near.position.x, near.position.z);
+      sun.position.copy(c).add(SUN); sun.target.position.copy(c);
     },
     render() { renderer.render(scene, camera); },
   };

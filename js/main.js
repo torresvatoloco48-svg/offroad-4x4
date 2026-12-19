@@ -1,4 +1,7 @@
+import { loadWorldData } from './terrain.js';
 import { createWorld } from './world.js';
+import { createForest } from './forest.js';
+import { createWater } from './water.js';
 import { loadTruck } from './truck.js';
 import { CameraRig } from './camera.js';
 import { FpsCounter } from './hud.js';
@@ -34,11 +37,16 @@ async function startGame() {
     $('bar').firstElementChild.style.width = p * 100 + '%';
   };
 
-  const world = await createWorld($('game'), (p) => onProgress(p * 0.4));
-  const truck = await loadTruck(world.scene, (p) => onProgress(0.4 + p * 0.6));
+  await loadWorldData('assets/world/world.bin', (p) => onProgress(p * 0.3));          // mapa de 4096 m
+  const spawn = await (await fetch('assets/world/spawn.json')).json();
+  const world = await createWorld($('game'), (p) => onProgress(0.3 + p * 0.25));       // cielo + terreno
+  const forest = await createForest(world.scene); onProgress(0.65);                    // pinos
+  const water = await createWater(world.scene); onProgress(0.7);                       // río
+  const truck = await loadTruck(world.scene, (p) => onProgress(0.7 + p * 0.3));
   const rig = new CameraRig(world.camera, world.canvas);
   const fps = new FpsCounter($('fps'));
   const vehicle = new Vehicle();
+  vehicle.reset(spawn.x, spawn.z, spawn.heading);
   const controls = new Controls(vehicle);
   vehicle.toggleEngine();          // el motor arranca encendido
   truck.sync(vehicle);
@@ -51,12 +59,13 @@ async function startGame() {
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-
     controls.update(dt);
     vehicle.update(dt, controls.state);
     truck.sync(vehicle);
     controls.updateHud();
     rig.update(dt, vehicle.pos, vehicle.heading());
+    forest.update(vehicle.pos);
+    water.update(dt);
     world.update(truck.root.position);
     world.render();
     fps.tick(now);

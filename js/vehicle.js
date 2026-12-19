@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { terrainHeight, terrainNormal, terrainSoft } from './terrain.js';
+import { treesNear } from './trees.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const G = 9.81;
@@ -35,7 +36,8 @@ const BODY_PTS = [
 ].map((a) => new V3(...a));
 
 // temporales para no generar basura cada frame
-const t1 = new V3(), t2 = new V3(), t3 = new V3(), t4 = new V3(), t5 = new V3();
+const t1 = new V3(), t2 = new V3(), t3 = new V3(), t4 = new V3(), t5 = new V3(), t6 = new V3();
+const TREE_PTS = [[0.95,0.7,4.2],[-0.95,0.7,4.2],[1.2,1.6,3.6],[-1.2,1.6,3.6],[1.1,0.7,-3.8],[-1.1,0.7,-3.8],[1.25,0.9,0.5],[-1.25,0.9,0.5],[1.25,0.9,-1.5],[-1.25,0.9,-1.5]].map((a) => new V3(...a));
 const tq = new Q(), tq2 = new Q();
 const F = new V3(), T = new V3();
 const UP = new V3(0, 1, 0);
@@ -55,8 +57,9 @@ export class Vehicle {
     this.shift = null; this.sinceShift = 9;
     this.steerV = 0; this.brakeV = 0;
     this.msg = '';
+    this.nearTrees = [];
     this.speed = 0; this.rpm = 0; this.fwdSpeed = 0;
-    this.reset(0, 0, 0);
+    this.reset(2048, 2048, 0);
   }
 
   reset(x, z, yaw) {
@@ -241,6 +244,24 @@ export class Vehicle {
       }
     }
 
+    /* --- 3b) choques contra los troncos de los árboles --- */
+    if (this.nearTrees.length) {
+      for (const bp of TREE_PTS) {
+        t1.copy(bp).sub(P.com).applyQuaternion(q); t2.copy(this.pos).add(t1);
+        for (const tr of this.nearTrees) {
+          const dx = t2.x - tr.x, dz = t2.z - tr.z, rr = tr.r + 0.1, d2 = dx * dx + dz * dz;
+          if (d2 < rr * rr) {
+            const d = Math.sqrt(d2) || 0.001, pen = rr - d;
+            t3.set(dx / d, 0, dz / d);
+            t4.copy(this.w).cross(t1).add(this.vel);
+            const vn = t4.dot(t3);
+            const f = Math.max(0, 1500000 * pen - 150000 * Math.min(vn, 0));
+            t5.copy(t3).multiplyScalar(f); F.add(t5); T.add(t6.copy(t1).cross(t5));
+          }
+        }
+      }
+    }
+
     /* --- 4) motor, clutch y caja (solución implícita: estable con cualquier relación) --- */
     const rpm = this.we * RPM;
     let Te;
@@ -295,6 +316,7 @@ export class Vehicle {
     this.speed = this.vel.length();
     this.rpm = this.we * RPM;
     this.control(dt, inp);
+    this.nearTrees = treesNear(this.pos.x, this.pos.z, 9);
     const H = 1 / 240;
     this.acc = (this.acc || 0) + dt;
     let n = 0;
@@ -302,6 +324,6 @@ export class Vehicle {
     if (n === 8) this.acc = 0;
     for (const w of this.wheels) w.spin += w.omega * dt;
     this.mud = Math.max(...this.wheels.map((w) => w.soft));
-    if (!isFinite(this.pos.x + this.pos.y + this.pos.z) || this.pos.y < -50) this.reset(0, 0, 0);
+    if (!isFinite(this.pos.x + this.pos.y + this.pos.z) || this.pos.y < -80) this.reset(2048, 2048, 0);
   }
 }
