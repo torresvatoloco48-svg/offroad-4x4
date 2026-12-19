@@ -145,7 +145,7 @@ export class Controls {
     this.$('rpmBar').firstElementChild.style.width = Math.min(100, (v.rpm / 2400) * 100) + '%';
     this.$('rpmTxt').textContent = Math.round(v.rpm / 10) * 10 + ' rpm';
     const g = v.gear;
-    this.$('gearTxt').textContent = (v.mode === 'AUTO' && v.autoDrive ? 'D' + g : g === 0 ? 'N' : g < 0 ? 'R' : String(g)) + (v.engineOn ? '' : '  · APAGADO');
+    this.$('gearTxt').textContent = (v.mode === 'AUTO' && v.autoDrive ? 'D' + g : g === 0 ? 'N' : g < 0 ? 'R' : String(g)) + (v.engineOn ? '' : '  · APAGADO') + (v.mud > 0.5 ? '  · LODO' : '');
     const eng = this.$('bEng'); eng.textContent = v.engineOn ? 'MOTOR ON' : 'MOTOR OFF'; eng.classList.toggle('on', v.engineOn);
     const ci = this.currentNotch();
     this.$('lever').querySelectorAll('.n').forEach((n) => n.classList.toggle('cur', +n.dataset.i === ci));

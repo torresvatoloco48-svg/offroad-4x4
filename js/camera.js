@@ -29,8 +29,10 @@ export class CameraRig {
     this.idle += dt;
     if (!this.drag && this.idle > 2.5) this.offYaw *= Math.exp(-dt * 1.5);
     let d = heading - this.head; d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.head += d * (1 - Math.exp(-dt * 3));
-    this.target.lerp(pos, 1 - Math.exp(-dt * 10));
+    this.head += d * (1 - Math.exp(-dt * 1.4));   // gira despacio: no se mece con cada bache
+    const k = 1 - Math.exp(-dt * 10), ky = 1 - Math.exp(-dt * 2.5);
+    this.target.x += (pos.x - this.target.x) * k; this.target.z += (pos.z - this.target.z) * k;
+    this.target.y += (pos.y - this.target.y) * ky;   // la altura sube/baja suave
 
     const yaw = this.head + Math.PI + this.offYaw, cp = Math.cos(this.pitch);
     const tx = this.target.x, ty = this.target.y + 1.6, tz = this.target.z;

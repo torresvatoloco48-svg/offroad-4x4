@@ -15,7 +15,7 @@ const P = {
   R: 0.65, Iw: 90,                      // radio y inercia de cada llanta
   anchorY: 1.02, rest: 0.55, tMin: 0.12, tMax: 0.70,   // suspensión (recorrido)
   k: 110000, cComp: 11000, cReb: 15000, arb: 40000,
-  mu: 0.9, cdA: 6.3, sinkMax: 0.11,
+  mu: 0.9, cdA: 6.3, sinkBase: 0.12, digMax: 0.34, bow: 42000,
   // motor
   idleRpm: 750, maxRpm: 2400, Tmax: 1800, Ie: 2.5,
   // caja
@@ -45,7 +45,7 @@ export class Vehicle {
     this.pos = new V3(); this.q = new Q(); this.vel = new V3(); this.w = new V3();
     this.wheels = WHEELS.map((d) => ({
       d, anchorL: new V3(d.x, P.anchorY, d.z).sub(P.com),
-      omega: 0, t: P.rest - 0.18, contact: false, fn: 0, comp: 0, spin: 0, sink: 0,
+      omega: 0, t: P.rest - 0.18, contact: false, fn: 0, comp: 0, spin: 0, sink: 0, dig: 0, slip: 0,
       n: new V3(0, 1, 0), cp: new V3(), anchorW: new V3(), vA: 0, tireT: 0, pen: 0, soft: 0,
     }));
     this.we = 0;                 // velocidad angular del motor (rad/s)
@@ -65,7 +65,7 @@ export class Vehicle {
     const rootY = terrainHeight(x, z) + 0.25;
     this.pos.set(x, rootY, z).add(t1.copy(P.com).applyQuaternion(this.q));
     this.vel.set(0, 0, 0); this.w.set(0, 0, 0);
-    for (const w of this.wheels) { w.omega = 0; w.t = P.rest - 0.18; w.sink = 0; }
+    for (const w of this.wheels) { w.omega = 0; w.t = P.rest - 0.18; w.sink = 0; w.dig = 0; }
     this.we = this.engineOn ? P.idleRpm / RPM : 0;
   }
 
@@ -154,7 +154,7 @@ export class Vehicle {
       terrainNormal(t3.x, t3.z, w.n);
       const ny = w.n.y;
       w.soft = terrainSoft(t3.x, t3.z);
-      const sinkT = P.sinkMax * w.soft;
+      const sinkT = w.soft * (P.sinkBase + w.dig);
       w.sink += (sinkT - w.sink) * Math.min(1, h * 5);
       const g = (t) => {
         const cx = w.anchorW.x - up.x * t, cy = w.anchorW.y - up.y * t, cz = w.anchorW.z - up.z * t;
@@ -199,7 +199,7 @@ export class Vehicle {
 
       // --- fuerzas de la llanta (tracción, frenado, lateral) ---
       const fnT = Math.min(fn, 40000);
-      const mu = P.mu - 0.35 * w.soft;
+      const mu = P.mu - 0.4 * w.soft;
       const st = w.d.front ? this.steerV : 0;
       t1.set(Math.sin(st), 0, Math.cos(st)).applyQuaternion(q);          // adelante de la llanta
       t1.addScaledVector(w.n, -t1.dot(w.n)).normalize();
@@ -209,14 +209,19 @@ export class Vehicle {
       const vl = t5.dot(t1), vs = t5.dot(t2);
       const sx = 0.6 + 0.6 * clamp(Math.abs(vl) / 6, 0, 1);
       const sy = 0.15 + 1.05 * clamp(Math.hypot(vl, vs) / 4, 0, 1);
+      // en lodo: si la llanta patina, CAVA y se hunde más; si no patina, se va recuperando
+      w.slip = Math.abs(w.omega * P.R - vl);
+      if (w.soft > 0.3 && w.slip > 1.0) w.dig = Math.min(P.digMax, w.dig + (w.slip - 1.0) * 0.02 * h);
+      else w.dig = Math.max(0, w.dig - (w.soft < 0.1 ? 0.5 : (inp.throttle < 0.1 ? 0.15 : 0.08)) * h);
       let fx = mu * fnT * Math.tanh((w.omega * P.R - vl) / sx);
       let fy = -mu * fnT * Math.tanh(vs / sy);
       const lim = mu * fnT, mag = Math.hypot(fx, fy);
       if (mag > lim) { fx *= lim / mag; fy *= lim / mag; }
+      fx -= Math.tanh(vl / 0.5) * w.sink * P.bow;     // la llanta empuja la tierra frente a ella
       t3.copy(t1).multiplyScalar(fx).addScaledVector(t2, fy);
       F.add(t3);
       T.add(t4.cross(t3));
-      w.tireT = -fx * P.R;
+      w.tireT = -(fx + Math.tanh(vl / 0.5) * w.sink * P.bow) * P.R;
       tireTorque += w.tireT;
     }
 
@@ -264,7 +269,7 @@ export class Vehicle {
     /* --- 5) velocidad de cada llanta + frenos --- */
     const tb = P.brakeT * this.brakeV * h / P.Iw;
     for (const w of wh) {
-      const roll = w.contact ? (0.02 + 0.06 * w.soft) * Math.min(w.fn, 40000) * P.R * Math.tanh(w.omega * 0.6) : 4 * w.omega;
+      const roll = w.contact ? (0.02 + 0.2 * w.sink) * Math.min(w.fn, 40000) * P.R * Math.tanh(w.omega * 0.6) : 4 * w.omega;
       w.omega += h / P.Iw * (r * Tc / 4 + w.tireT - roll);
       if (tb > 0) { if (Math.abs(w.omega) <= tb) w.omega = 0; else w.omega -= Math.sign(w.omega) * tb; }
     }
@@ -296,6 +301,7 @@ export class Vehicle {
     while (this.acc >= H && n < 8) { this.step(H, inp); this.acc -= H; n++; }
     if (n === 8) this.acc = 0;
     for (const w of this.wheels) w.spin += w.omega * dt;
+    this.mud = Math.max(...this.wheels.map((w) => w.soft));
     if (!isFinite(this.pos.x + this.pos.y + this.pos.z) || this.pos.y < -50) this.reset(0, 0, 0);
   }
 }

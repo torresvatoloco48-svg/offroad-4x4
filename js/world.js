@@ -58,7 +58,7 @@ export async function createWorld(canvas, onProgress = () => {}) {
     normalScale: new THREE.Vector2(1.8, 1.8),
     roughnessMap: tex('rough.jpg'),
     aoMap: tex('ao.jpg'),
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.7,
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -68,6 +68,7 @@ export async function createWorld(canvas, onProgress = () => {}) {
       .replace('#include <common>', `#include <common>
         uniform sampler2D uHM;
         varying vec2 vTerr;
+        varying vec2 vWp;
         vec4 hmF(vec2 ij){ ij = mod(ij, ${HM_N}.0); return texture2D(uHM, (ij + 0.5) / ${HM_N}.0); }
         vec4 hmAt(vec2 p){
           vec2 t = p / ${HM_TS}.0 - 0.5; vec2 i = floor(t); vec2 f = t - i;
@@ -82,18 +83,24 @@ export async function createWorld(canvas, onProgress = () => {}) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 hmv = hmAt(wp);
         transformed.y += hmv.r;
-        vTerr = hmv.rg;`);
+        vTerr = hmv.rg;
+        vWp = wp;`);
 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vTerr;`)
+        varying vec2 vTerr;
+        varying vec2 vWp;`)
       .replace('#include <map_fragment>', `
-        // dos muestras a distinta escala → la textura no se nota repetida
-        vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, vMapUv * 0.23 + vec2(0.37, 0.11)), 0.45);
+        // dos muestras a distinta escala (ambas ancladas al MUNDO) → no se nota la repetición
+        vec4 sampledDiffuseColor = mix(texture2D(map, vMapUv), texture2D(map, vWp / ${TILE}.0 * 0.23 + vec2(0.37, 0.11)), 0.45);
         diffuseColor *= sampledDiffuseColor;
-        // manchas de color grandes + valles más oscuros, crestas más claras
-        diffuseColor.rgb *= mix(vec3(0.72, 0.66, 0.60), vec3(1.15, 1.07, 0.96), vTerr.y);
-        diffuseColor.rgb *= mix(0.78, 1.12, smoothstep(-2.0, 2.5, vTerr.x));`);
+        // lodo: zonas húmedas (G bajo) → café oscuro y brillante
+        float mud = 1.0 - smoothstep(0.35, 0.50, vTerr.y);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.27, 0.22), mud);
+        diffuseColor.rgb *= mix(0.88, 1.12, smoothstep(0.5, 0.95, vTerr.y));
+        diffuseColor.rgb *= mix(0.85, 1.1, smoothstep(-2.0, 2.5, vTerr.x));`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.14, mud);`);
   };
 
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);

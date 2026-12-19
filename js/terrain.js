@@ -34,10 +34,13 @@ for (let j = 0; j < HM_N; j++) {
     // zona de salida plana alrededor de (0,0)
     const dx = (((wx + HM_SIZE / 2) % HM_SIZE) + HM_SIZE) % HM_SIZE - HM_SIZE / 2;
     const dz = (((wz + HM_SIZE / 2) % HM_SIZE) + HM_SIZE) % HM_SIZE - HM_SIZE / 2;
-    h *= sstep(12, 50, Math.hypot(dx, dz));
+    const f = sstep(12, 50, Math.hypot(dx, dz));
+    const g = Math.min(1, vnoise(u, v, 16, 9) + (1 - f));      // G = "humedad" (bajo = lodo); sin lodo al inicio
+    const mud = 1 - sstep(0.35, 0.50, g);
+    h = h * f - 0.28 * mud;                                    // el lodo está en cuencas más bajas
     const k = (j * HM_N + i) * 4;
     heightData[k] = h;                              // R = altura
-    heightData[k + 1] = vnoise(u, v, 16, 9);        // G = manchas de color
+    heightData[k + 1] = g;
   }
 }
 
